@@ -1,0 +1,39 @@
+name: Join Bima Parts
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Nomor run render (angka di akhir URL)"
+        required: true
+
+jobs:
+  join:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y ffmpeg
+      - name: Unpack project (for the audio)
+        run: unzip -q bima.zip -d proj
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: part-*
+          merge-multiple: true
+          path: parts
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Join the parts and add the soundtrack
+        run: |
+          ls parts | sort
+          for f in $(ls parts | sort); do echo "file 'parts/$f'" >> list.txt; done
+          ffmpeg -y -f concat -safe 0 -i list.txt -c copy joined.mp4
+          ffmpeg -y -i joined.mp4 -i proj/audio/out/final.wav -map 0:v:0 -map 1:a:0 \
+            -c:v copy -c:a aac -b:a 192k -movflags +faststart -shortest bima_short_1080x1920.mp4
+          ffprobe -v error -show_entries stream=codec_type,width,height,nb_frames -of csv=p=0 bima_short_1080x1920.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bima-short-1080x1920
+          path: bima_short_1080x1920.mp4
